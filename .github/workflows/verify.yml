@@ -1,0 +1,21 @@
+name: Verify BankCX
+on: [push, pull_request]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pip install -r requirements.txt pytest
+      - run: python -m compileall -q . && node --check public/app.js
+      - run: python -m pytest -q
+        env:
+          OMP_NUM_THREADS: '1'
+          OPENBLAS_NUM_THREADS: '1'
+      - run: node verify.cjs
+      - run: docker compose config -q && docker build -t bankcx:test .

@@ -1,0 +1,14 @@
+data/
+tests/
+docs/
+scripts/
+sql/
+.github/
+.streamlit/
+*.py
+*.txt
+__pycache__/
+.pytest_cache/
+.venv/
+*.local
+notebooks/

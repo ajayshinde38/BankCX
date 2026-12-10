@@ -1,0 +1,44 @@
+services:
+  api:
+    build: .
+    ports: ["127.0.0.1:8000:8000"]
+    environment:
+      BANKCX_LOG: /logs/requests.db
+    volumes: ["logs:/logs"]
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+  dashboard:
+    build: .
+    command: ["streamlit","run","app.py","--server.address=0.0.0.0","--server.port=8501"]
+    environment:
+      BANKCX_API: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    ports: ["127.0.0.1:8501:8501"]
+  postgres:
+    profiles: ["warehouse"]
+    image: postgres:16
+    environment:
+      POSTGRES_USER: bankcx
+      POSTGRES_DB: bankcx
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_password
+    secrets: [pg_password]
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["warehouse:/var/lib/postgresql/data"]
+  mlflow:
+    profiles: ["tracking"]
+    image: ghcr.io/mlflow/mlflow:v3.4.0
+    command: ["mlflow","server","--host","0.0.0.0","--port","5000","--backend-store-uri","sqlite:////store/runs.db","--artifacts-destination","/store/artifacts"]
+    ports: ["127.0.0.1:5000:5000"]
+    volumes: ["experiments:/store"]
+secrets:
+  pg_password:
+    file: ./postgres-password.local
+volumes:
+  logs:
+  warehouse:
+  experiments:

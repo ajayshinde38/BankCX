@@ -1,5 +1,5 @@
 "use strict";
-const screens = ["Executive overview", "Churn analytics", "Customer segments", "Complaint intelligence"];
+const screens = ["Executive overview", "Churn analytics", "Customer segments", "Complaint intelligence","Data exploration","Model performance","Data engineering","Analytics assistant","Model monitoring","About BankCX"];
 const features = ["inactive_days","logins","failed_payments","support_contacts","products"];
 const labels = ["Days since activity","Monthly logins","Failed payments","Support contacts","Banking products"];
 const fmt = n => n.toLocaleString("en-IN");
@@ -19,6 +19,14 @@ function bars(entries,format=fmt) {
 }
 function risk(values) {
   const m = portfolio.churn;
+  if(m.kind==="forest" || m.kind==="boost") {
+    const sum=m.trees.reduce((acc,t)=>{
+      let i=0;
+      while(t.left[i]!==-1) i=Math.fround(values[t.feature[i]])<=t.cut[i]?t.left[i]:t.right[i];
+      return acc+t.value[i];
+    },0);
+    return m.kind==="forest"?sum/m.trees.length:1/(1+Math.exp(-m.bias-m.rate*sum));
+  }
   const z = values.reduce((v,x,i)=>v+(x-m.mean[i])/m.scale[i]*m.weights[i],m.bias);
   return 1/(1+Math.exp(-z));
 }
@@ -50,7 +58,7 @@ function churn(rows) {
   const inputs=labels.map((l,i)=>'<label>'+l+'<input type="number" required step="1" name="'+features[i]+'" min="'+(i===4?1:0)+'" max="'+max[i]+'" value="'+defaults[i]+'"></label>').join('');
   return panel("Score a customer scenario",'<form id="scenario"><div class="fields">'+inputs+'</div><button class="action">Calculate churn risk</button><output id="result"></output></form>')+
     panel("Customer risk queue",table(["Customer","Region","Risk",...labels],sorted.map(r=>[r.customer_id,r.region,pct(r.risk),...features.map(f=>r[f])])))+
-    panel("Held-out model performance",table(["Model","Validation AP","Test AP","Test ROC-AUC"],portfolio.metrics.map(m=>[m.model,...[m.validation_ap,m.test_ap,m.test_auc].map(v=>v.toFixed(3))]))+'<p class="note">Logistic regression selected by validation average precision (AP). Evaluation uses synthetic November–December cohorts.</p>');
+    panel("Held-out model performance",table(["Model","Validation AP","Test AP","Test ROC-AUC"],portfolio.metrics.map(m=>[m.model,...[m.validation_ap,m.test_ap,m.test_auc].map(v=>v.toFixed(3))]))+'<p class="note">'+escapeHTML(portfolio.winner)+' selected by validation average precision (AP). Evaluation uses synthetic November–December cohorts.</p>');
 }
 function segments(rows) {
   const groups=Object.entries(group(rows,"segment")).sort();
@@ -75,13 +83,24 @@ function boot() {
     const wrap=document.createElement("label"); wrap.append(label,select); $("#filters").append(wrap); select.onchange=render;
   }
   function render() {
-    const filters=Array.from(document.querySelectorAll("select")).filter(s=>s.value);
-    const rows=portfolio.customers.filter(r=>filters.every(s=>r[s.id]===s.value));
+    const filters=Array.from(document.querySelectorAll("#filters select")).filter(s=>s.value);
+    const globalView=[5,6,8,9].includes(screen);
+    const rows=globalView?portfolio.customers:portfolio.customers.filter(r=>filters.every(s=>r[s.id]===s.value));
     const ids=new Set(rows.map(r=>r.customer_id)), cases=portfolio.cases.filter(c=>ids.has(c.customer_id));
     $("h1").textContent=screens[screen];
     $("#scope").textContent=fmt(rows.length)+" customers · "+(filters.map(s=>s.selectedOptions[0].text).join(" / ")||"All regions and cohorts");
     document.querySelectorAll("nav button").forEach((b,i)=>b.setAttribute("aria-current",String(i===screen)));
-    $("#content").innerHTML=rows.length ? [()=>overview(rows,cases),()=>churn(rows),()=>segments(rows),()=>feedback(cases)][screen]() : "<p>No customers match these filters.</p>";
+    $("#content").innerHTML=rows.length ? [()=>overview(rows,cases),()=>churn(rows),()=>segments(rows)+projection(rows),()=>feedback(cases),()=>exploration(rows),performance,engineering,assistantView,monitoring,architecture][screen]() : "<p>No customers match these filters.</p>";
+    if([5,6,8,9].includes(screen)) $("#scope").textContent="Full training snapshot · "+portfolio.version;
+    $("#filters").hidden=[5,6,8,9].includes(screen);
+    if($("#question")){
+      const update=()=>{$("#answer").textContent=answer(Number($("#question").value),rows,cases);};
+      $("#question").onchange=update;update();
+    }
+    if($("#comparison")){
+      const update=()=>{$("#drift").innerHTML=table(["Feature","PSI","Status"],Object.entries(portfolio.drift[$("#comparison").value]).map(([k,v])=>[k,v.toFixed(3),v>=.2?"Warning":"Within threshold"]));};
+      $("#comparison").onchange=update;update();
+    }
     if($("#scenario")) $("#scenario").onsubmit=e=>{
       e.preventDefault(); const data=new FormData(e.target),p=risk(features.map(f=>Number(data.get(f))));
       $("#result").textContent=pct(p)+" estimated 30-day risk · "+(p>=portfolio.churn.threshold?"Above":"Below")+" the "+pct(portfolio.churn.threshold)+" review threshold";

@@ -1,0 +1,9 @@
+__pycache__/
+.pytest_cache/
+.venv/
+.env
+postgres-password.local
+data/requests.db*
+data/normalized.db*
+data/lake/
+mlruns/

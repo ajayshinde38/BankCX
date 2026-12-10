@@ -1,0 +1,4 @@
+# Monitoring
+The local monitoring endpoint reads request counts, validation and server errors, and mean processing latency from a separate SQLite file. With zero predictions, latency is null. BANKCX_LOG selects the path. Only prediction endpoints contribute to traffic metrics.
+
+The public monitoring page shows two offline comparisons. January–June features and predicted risks provide reference distributions. November–December supplies current observations. The simulation adds 15 inactive days (capped at 90) and recomputes risk with the champion. Population Stability Index compares equal-frequency reference bins with half-count smoothing. The API's warning threshold is configurable with BANKCX_PSI_WARNING; the public demo uses 0.20. Drift warrants investigation; evaluating predictive performance requires matured outcomes.
