@@ -11,8 +11,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: pip install -r requirements.txt pytest
-      - run: python -m compileall -q . && node --check public/app.js
+      - run: pip install -r requirements.txt pytest ruff
+      - run: ruff check . && python -m compileall -q . && node --check public/app.js && node --check public/analytics.js
       - run: python -m pytest -q
         env:
           OMP_NUM_THREADS: '1'

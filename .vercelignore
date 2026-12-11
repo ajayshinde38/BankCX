@@ -7,8 +7,14 @@ sql/
 .streamlit/
 *.py
 *.txt
+*.md
 __pycache__/
 .pytest_cache/
+.ruff_cache/
 .venv/
 *.local
 notebooks/
+Dockerfile
+compose.yaml
+Jenkinsfile
+verify.cjs

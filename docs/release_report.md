@@ -1,8 +1,18 @@
-# Release verification
-The ten-screen Vercel dashboard and local Python stack share one synthetic training snapshot. The default release contains 10,000 customers, 100,000 transactions and 3,333 complaints.
+# Release Verification Report
 
-Seven pytest cases passed in the repository checkout. Coverage includes generation and model training, local dashboard inputs and navigation, the eight API endpoints through an in-process ASGI transport, rejected prediction inputs, request logging, simulated drift, JSON and CSV ETL replay, normalized SQLite publication and analytical SQL queries. The Node verifier checked every exported prediction and both complaint labels against Python output and exercised all ten view builders. Compose configuration with optional profiles, Python lint checks and notebook cells were also checked.
+**Snapshot Version:** `3091e179928fdce4` (`10,000` customers · `100,000` transactions · `3,333` complaints)
 
-The default test cohort has 1,625 synthetic observations. Logistic regression achieved ROC-AUC 0.769, average precision 0.484, precision 0.369, recall 0.539 and F1 0.438 at threshold 0.225. In the monitoring demonstration, inactive-days PSI changed from 0.008 to 4.285 and risk PSI from 0.021 to 0.656 under simulated inactivity.
+## Locally Verified Checks
+1. **Linter & Static Syntax:** `ruff check .` passed (`0` errors); `python3 -m compileall -q .`, `node --check public/app.js`, and `node --check public/analytics.js` passed.
+2. **Automated Test Suite (`pytest -v`):** **9 / 9 tests passed in 15.55s**:
+   - `test_snapshot`: Verified 4 churn models, 8 NLP benchmarks, `experiments.json`, entity integrity, and zero point-in-time transaction/complaint date leakage (`date < snapshot`).
+   - `test_workflow` & `test_advanced_workflows`: Verified Streamlit `AppTest` navigation across all 11 pages, filters, scenario risk scoring, TF-IDF classification, and PSI monitoring.
+   - `test_api`: Verified FastAPI endpoints (`/health`, `/model/info`, `/model/comparison`, `/predict/churn`, `/predict/segment`, `/predict/sentiment`, `/analytics/overview`, `/analytics/complaints`, `/analytics/transactions`, `/assistant/query`, `/monitoring/metrics`), strict 422 validation, p95 latency, and missing-value simulation.
+   - `test_batch_replay_and_reconcile[csv/json]`: Verified Bronze/Silver/Gold ETL, defect rejection, idempotent replay, and incremental overlap deduplication.
+   - `test_warehouse`: Verified normalized SQLite schema, zero `PRAGMA foreign_key_check` errors, and all 10 analytical queries in `sql/analytics.sql`.
+   - `test_assistant_sql_security` & `test_export_binary_and_tree`: Verified SQL injection/DML blocking, read-only query enforcement, binary LR export, and `DecisionTreeClassifier` export.
+3. **Browser Parity (`node verify.cjs`):** Verified `< 1e-10` churn parity across all `10,000` customers, 100% dual complaint classification parity across all `3,333` records, confidence score bounds, all 11 UI screens, and all 6 assistant SQL plans.
+4. **Static Serving & Compose:** Verified HTTP 200 across `public/` assets (`snapshot.js` 8.30 MB raw / ~935 KB gzipped), `benchmark.py` Pandas benchmark (`0.465s`, `spark_available: false`), and `docker compose config -q`.
 
-Live GitHub/Vercel publishing, Docker daemon execution, PostgreSQL, Spark, MLflow and hosted CI require external runtime verification. The deterministic assistant is included; external LLM, RAG and Transformer inference are optional extensions. The workflow checks render functions, not a full browser accessibility audit. Load only trusted generated databases, and use synthetic data for public deployments.
+## External / Unverified Integrations
+- Live Vercel cloud deployment (`https://bank-cx.vercel.app/`), remote GitHub Actions / Jenkins runners, Docker daemon container builds, PySpark execution, live PostgreSQL server, MLflow UI server, LangChain LLM API calls, and HuggingFace Transformers remain unexecuted locally due to offline sandbox and absent external daemons/API keys.

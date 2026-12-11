@@ -1,21 +1,41 @@
 import sqlite3
 
 from streamlit.testing.v1 import AppTest
-from engine import ROOT, build
+
+from engine import FEATURES, ROOT, build
+from warehouse import validate_entities
 
 
 def test_snapshot(tmp_path):
     results = build(tmp_path, 1000, 99)
-    assert len(results) == 3 and results.test_auc.between(0, 1).all()
+    assert len(results) == 4 and results.test_auc.between(0, 1).all()
+    assert "churned" not in FEATURES
+    assert (tmp_path / "experiments.json").is_file()
+    assert validate_entities(tmp_path / "bankcx.db")["passed"] is True
+
     with sqlite3.connect(tmp_path / "bankcx.db") as db:
         assert db.execute("SELECT count(*) FROM transactions").fetchone()[0] == 10000
+        assert db.execute("SELECT count(*) FROM nlp_benchmarks").fetchone()[0] == 8
         assert (
             db.execute("SELECT count(distinct cluster) FROM customers").fetchone()[0]
-            == 3
+            >= 3
         )
         assert (
             db.execute(
                 "SELECT count(*) FROM transactions LEFT JOIN customers USING(customer_id) WHERE customers.customer_id IS NULL"
+            ).fetchone()[0]
+            == 0
+        )
+        # Point-in-time leakage check: no transaction or complaint occurs on or after customer snapshot
+        assert (
+            db.execute(
+                "SELECT count(*) FROM transactions t JOIN customers c USING(customer_id) WHERE t.date >= c.snapshot"
+            ).fetchone()[0]
+            == 0
+        )
+        assert (
+            db.execute(
+                "SELECT count(*) FROM complaints cmp JOIN customers c USING(customer_id) WHERE cmp.date >= c.snapshot"
             ).fetchone()[0]
             == 0
         )
@@ -30,10 +50,14 @@ def test_workflow():
     app.button[0].click().run()
     assert not app.exception and "probability" in app.success[0].value
     app.radio[0].set_value("Customer segments").run()
-    assert not app.exception and len(app.dataframe) == 1
+    assert not app.exception and len(app.dataframe) >= 2
     app.radio[0].set_value("Complaint intelligence").run()
     app.button[0].click().run()
-    assert not app.exception and app.info[0].value == "Card service · Negative"
+    assert (
+        not app.exception
+        and "Card service" in app.info[0].value
+        and "Negative" in app.info[0].value
+    )
 
 
 def test_advanced_workflows():

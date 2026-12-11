@@ -1,14 +1,28 @@
-# Deployment
-For Vercel, use the repository directory containing vercel.json as the root, framework Other, and public as the output. The checked-in export runs entirely in the browser. Opening public/index.html locally uses the same assets. Every record delivered to this page is public synthetic data.
+# Deployment Guide
 
-For Python 3.13, create a virtual environment with python -m venv .venv and activate it. Run pip install -r requirements.txt. Start the standalone dashboard with streamlit run app.py or the API with uvicorn api:app. Interactive API documentation is at /docs. Streamlit Community Cloud uses app.py as the entry point and reads the bundled database.
+## 1. Public Vercel Static Deployment
+- `vercel.json` serves `public/` with zero build commands and zero required secrets or databases.
+- Every prediction (12-feature Logistic Regression / Tree models and TF-IDF topic/sentiment probabilities) runs client-side in `public/app.js` using parameters exported into `public/snapshot.js`.
 
-To rebuild the snapshot run python engine.py followed by python export_snapshot.py and node verify.cjs. Publish the revised database and public/snapshot.js together. The optional dependencies in requirements-optional.txt are only needed for the corresponding integrations.
+## 2. Local Python Engineering Environment
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt pytest ruff
+python engine.py --customers 10000 --seed 42
+python export_snapshot.py
+python publish_sql.py
+streamlit run app.py
+uvicorn api:app --port 8000
+```
 
-Run docker compose up --build to start the API and Streamlit on localhost ports 8000 and 8501. Streamlit sends scenario scores to the API in this configuration. Standalone mode scores in-process. For PostgreSQL, store a local password in the ignored postgres-password.local file, start docker compose --profile warehouse up -d postgres and set DATABASE_URL to a PostgreSQL SQLAlchemy URL with the psycopg driver before running python publish_sql.py. SQLite is the default SQL publication target.
+## 3. Docker Compose, PostgreSQL, MLflow & PySpark (Optional Stack)
+- Core containers (`api` + `dashboard`): `docker compose up --build` (requires local Docker daemon).
+- PostgreSQL warehouse profile: store a password in `postgres-password.local`, start `docker compose --profile warehouse up -d postgres`, set `DATABASE_URL=postgresql+psycopg://bankcx:...@localhost:5432/bankcx`, and run `python publish_sql.py`.
+- MLflow tracking profile: start `docker compose --profile tracking up -d mlflow`, set `MLFLOW_TRACKING_URI=http://localhost:5000`, and run `python engine.py` (otherwise local experiment runs record directly to `data/experiments.json`).
+- PySpark batch & benchmark: install `requirements-optional.txt` (`pyspark>=4,<5`) and run `python spark_batch.py data/lake/BATCH_ID data/spark-monthly` or `python benchmark.py data/lake/consolidated/silver_transactions.parquet`.
 
-To track new training runs, install MLflow, start docker compose --profile tracking up -d mlflow, set MLFLOW_TRACKING_URI to http://localhost:5000 and run python engine.py. The training job records three candidate runs and registers the winner with the candidate alias. Inspect its held-out metrics and input signature in MLflow before promoting a version. The public snapshot is promoted by rebuilding and testing the export.
-
-For Jenkins, create a Pipeline from SCM pointing at the repository's Jenkinsfile. The Linux agent needs Python 3.13 with venv, Node 22 and Docker Compose. Build Now runs dependency installation, tests and image build. GitHub Actions runs the equivalent workflow on pushes and pull requests. Hosted execution requires the appropriate project accounts.
-
-For an optional AWS architecture, an S3 bucket can hold versioned synthetic Parquet batches and a registry artifact prefix. An ECS service can run the API container and RDS can host the normalized PostgreSQL tables. This describes a deployment design; the release creates no AWS resources.
+## 4. Proposed AWS Reference Architecture (Design Only — No AWS Resources Provisioned)
+- **Storage:** Amazon S3 buckets partitioned by `bronze/`, `silver/`, and `gold/` Parquet layers with KMS encryption.
+- **Database:** Amazon RDS for PostgreSQL hosting the normalized `sql/schema.sql` warehouse.
+- **Compute & Serving:** ECS Fargate running the FastAPI container behind an Application Load Balancer, plus AWS Glue / EMR Serverless for PySpark ETL and CloudWatch for PSI/latency alarms.

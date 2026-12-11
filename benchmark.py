@@ -1,4 +1,4 @@
-"""Compare equivalent month/channel aggregations on one silver Parquet input."""
+"""Compare equivalent month/channel aggregations across Pandas and optional PySpark."""
 
 import argparse
 import json
@@ -8,14 +8,30 @@ from pathlib import Path
 import pandas as pd
 
 
-def compare(file):
-    from pyspark.sql import SparkSession, functions as F
-
+def run_pandas(file):
+    """Run the Pandas monthly/channel benchmark on a single Silver Parquet file."""
     start = time.perf_counter()
     rows = pd.read_parquet(file, columns=["date", "channel", "amount_inr"])
     rows["month"] = rows.date.dt.strftime("%Y-%m")
-    p = rows.groupby(["month", "channel"]).amount_inr.agg(["size", "sum"]).sort_index()
-    pandas_seconds = time.perf_counter() - start
+    grouped = rows.groupby(["month", "channel"]).amount_inr.agg(["size", "sum"]).sort_index()
+    return grouped, time.perf_counter() - start
+
+
+def compare(file):
+    """Compare Pandas vs PySpark execution timing and numerical equivalence when PySpark is installed."""
+    p, pandas_seconds = run_pandas(file)
+    try:
+        from pyspark.sql import SparkSession
+        from pyspark.sql import functions as F
+    except ImportError:
+        return {
+            "groups": len(p),
+            "pandas_seconds": pandas_seconds,
+            "spark_seconds": None,
+            "spark_available": False,
+            "scope": "Pandas completed; PySpark not installed locally (install requirements-optional.txt to run Spark comparison).",
+        }
+
     spark = (
         SparkSession.builder.master("local[2]")
         .appName("BankCX benchmark")
@@ -40,12 +56,13 @@ def compare(file):
         pd.testing.assert_frame_equal(
             p, s[["size", "sum"]], check_dtype=False, rtol=1e-9
         )
-        return dict(
-            groups=len(p),
-            pandas_seconds=pandas_seconds,
-            spark_seconds=spark_seconds,
-            scope="read parquet, aggregate, materialize groups; excludes Spark session startup",
-        )
+        return {
+            "groups": len(p),
+            "pandas_seconds": pandas_seconds,
+            "spark_seconds": spark_seconds,
+            "spark_available": True,
+            "scope": "read parquet, aggregate, materialize groups; excludes Spark session startup",
+        }
     finally:
         spark.stop()
 

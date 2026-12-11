@@ -7,8 +7,15 @@ from pathlib import Path
 
 
 def run(batch, output):
-    from pyspark.sql import SparkSession, Window
-    from pyspark.sql import functions as F
+    """Run Spark SQL monthly/channel aggregation and window ranking on Silver Parquet."""
+    try:
+        from pyspark.sql import SparkSession, Window
+        from pyspark.sql import functions as F
+    except ImportError as exc:
+        raise RuntimeError(
+            "PySpark is optional and not installed in this environment. "
+            "Install requirements-optional.txt to execute Spark batch processing."
+        ) from exc
 
     spark = (
         SparkSession.builder.master("local[2]")
@@ -20,9 +27,11 @@ def run(batch, output):
         start = time.perf_counter()
         rows = spark.read.parquet(str(batch / "silver/transactions.parquet"))
         rows.createOrReplaceTempView("transactions")
-        monthly = spark.sql("""SELECT date_format(date,'yyyy-MM') AS month,channel,
-                          count(*) AS count,round(sum(amount_inr),2) AS volume_inr
-                          FROM transactions GROUP BY 1,2""")
+        monthly = spark.sql(
+            """SELECT date_format(date,'yyyy-MM') AS month, channel,
+                      count(*) AS count, round(sum(amount_inr), 2) AS volume_inr
+               FROM transactions GROUP BY 1, 2"""
+        )
         periods = (
             monthly.select("month")
             .distinct()
