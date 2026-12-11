@@ -233,7 +233,9 @@ elif page == "Customer segments":
                 "Churn": "{:.1%}",
                 "Utilization": "{:.1%}",
                 "TxVolume": "₹{:,.0f}",
-                **{k: "{:.1f}" for k in ["Inactivity", "Logins", "Failures", "Contacts"]},
+                **dict.fromkeys(
+                    ["Inactivity", "Logins", "Failures", "Contacts"], "{:.1f}"
+                ),
             }
         ),
         hide_index=True,

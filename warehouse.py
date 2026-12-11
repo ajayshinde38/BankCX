@@ -207,6 +207,7 @@ def reconcile_incremental(root):
 
     frames = []
     batch_ids = []
+    non_demo_files = []
     for f in silver_files:
         report_file = f.parent.parent / "report.json"
         if report_file.is_file():
@@ -214,16 +215,23 @@ def reconcile_incremental(root):
             # Exclude synthetic defect-injection batches from canonical consolidated gold
             if rep.get("invalid", 0) > 0 and rep.get("imputed_channels", 0) > 0:
                 continue
-        frames.append(pd.read_parquet(f))
+        non_demo_files.append(f)
         batch_ids.append(f.parent.parent.name[:16])
 
-    if not frames:
-        frames = [pd.read_parquet(silver_files[0])]
+    if not non_demo_files:
+        non_demo_files = [silver_files[0]]
         batch_ids = [silver_files[0].parent.parent.name[:16]]
 
+    out_dir = root / "consolidated"
+    wm_file = out_dir / "watermark.json"
+    if wm_file.is_file():
+        existing_wm = json.loads(wm_file.read_text())
+        if existing_wm.get("batch_prefixes") == batch_ids:
+            return existing_wm
+
+    frames = [pd.read_parquet(f) for f in non_demo_files]
     combined = pd.concat(frames, ignore_index=True)
     deduped = combined.drop_duplicates("transaction_id", keep="last").sort_values("transaction_id")
-    out_dir = root / "consolidated"
     out_dir.mkdir(parents=True, exist_ok=True)
     deduped.to_parquet(out_dir / "silver_transactions.parquet", index=False)
 

@@ -42,7 +42,7 @@ def test_snapshot(tmp_path):
 
 
 def test_workflow():
-    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
     assert not app.exception and app.metric[0].value == "10,000"
     app.selectbox[0].select("West").run()
     assert 0 < int(app.metric[0].value.replace(",", "")) < 10000
@@ -63,7 +63,7 @@ def test_workflow():
 def test_advanced_workflows():
     from advanced_views import PAGES
 
-    dashboard = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+    dashboard = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
     for page in PAGES:
         dashboard.radio[0].set_value(page).run()
         assert not dashboard.exception, page

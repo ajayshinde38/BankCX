@@ -2,13 +2,13 @@
 
 import json
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 
 def record(models, metrics, params, timings, version, winner, x, store_dir=None):
     """Persist run metrics locally and optionally log/register candidate models in MLflow."""
-    timestamp = datetime.now(timezone.utc).isoformat()
+    timestamp = datetime.now(UTC).isoformat()
     run_records = [
         {
             "experiment": "BankCX churn",
